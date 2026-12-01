@@ -32,8 +32,10 @@ supabase/
 ios/
   project.yml            XcodeGen definition (the .xcodeproj is generated, not committed)
   Config.example.xcconfig  copy to Config.local.xcconfig (git-ignored)
-  SmallStep/             app: App, Core, Theme, Features (Consent, Auth, Setup, Home, Gap, Suggestions, Outcome, Dev)
-  SmallStepTests/        unit tests (ICS parser, gap finder, models)
+  Shared/                WatchConnectivity payloads shared by iPhone and Watch
+  SmallStep/             app: App, Core, Theme, Features (Consent, Auth, Setup, Home, Gap, Suggestions, Outcome, Reminders, Dev)
+  SmallStepWatch/        Apple Watch companion: get and pick ideas, Done/Skip, reminders, weekly glance (phone does network)
+  SmallStepTests/        unit tests (ICS parser, gap finder, models, reminders)
 docs/
   export.sql             export + per-source analysis queries
   YOUR-TODO.md           running checklist of manual steps

@@ -23,5 +23,6 @@ struct SmallStepApp: App {
         RootView()
             .environment(model)
             .tint(Color.ssSage)
+            .task { WatchPhoneBridge.shared.activate(model: model) }
     }
 }

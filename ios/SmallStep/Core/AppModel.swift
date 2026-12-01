@@ -85,6 +85,7 @@ final class AppModel {
         NotificationScheduler.shared.clearAll()
         userID = nil; profile = nil; activities = []; pending = nil; windows = []; weekly = nil
         stage = .signedOut
+        pushWatch()
     }
 
     // MARK: Data
@@ -112,6 +113,7 @@ final class AppModel {
         if activities.count < 3 { stage = .setupActivities }
         else if profile?.hasRhythm != true { stage = .setupRhythm }
         else { stage = .home }
+        pushWatch()
     }
 
     // MARK: Reminders
@@ -120,15 +122,18 @@ final class AppModel {
 
     /// Called right after a card is chosen. Asks for notification permission the first time.
     func planOutcomeReminder(outcomeId: UUID, card: SuggestionCard, gapStart: Date) async {
+        pending = PendingOutcome(outcomeId: outcomeId, card: card)
         await NotificationScheduler.shared.scheduleOutcomeReminder(
             outcomeId: outcomeId, card: card, gapStart: gapStart, settings: reminderSettings)
         await uploadReminderEvents()
+        pushWatch()
     }
 
     /// Done or Skip was saved, so its reminder goes away.
     func outcomeResolved(_ outcomeId: UUID) async {
         NotificationScheduler.shared.resolve(outcomeId)
         await uploadReminderEvents()
+        pushWatch()
     }
 
     func saveReminderSettings(_ update: ReminderSettingsUpdate) async throws {
@@ -144,6 +149,7 @@ final class AppModel {
         guard profile != nil else { return }
         await NotificationScheduler.shared.sync(reminderSettings, windows: windows)
         await uploadReminderEvents()
+        pushWatch()
     }
 
     /// Adds the same free time on each chosen weekday (ISO, 1 = Monday). Asks for permission the first time.
@@ -178,11 +184,18 @@ final class AppModel {
         let zone = profile?.timezone.flatMap(TimeZone.init(identifier:)) ?? .current
         guard let rows = try? await backend.weeklyProgress(weekStart: WeeklyProgress.weekStart(now, timeZone: zone)) else { return }
         weekly = WeeklyProgress.lines(rows: rows, activities: activities)
+        pushWatch()
     }
 
     func refreshPending() async {
         guard let backend, let id = userID else { return }
         pending = try? await backend.pendingOutcome(id)
+        pushWatch()
+    }
+
+    /// Keeps the Apple Watch companion in sync (pending break + weekly glance).
+    private func pushWatch() {
+        WatchPhoneBridge.shared.push(from: self)
     }
 
     // MARK: Setup

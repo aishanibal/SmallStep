@@ -2,3 +2,5 @@
 SUPABASE_URL = https:/$()/YOUR-PROJECT-REF.supabase.co
 // The *publishable* key (sb_publishable_...). Never put the secret key or the Gemini key here.
 SUPABASE_PUBLISHABLE_KEY = sb_publishable_xxxxxxxx
+// Your Apple team ID, for running on a phone or Watch.
+// DEVELOPMENT_TEAM = XXXXXXXXXX
