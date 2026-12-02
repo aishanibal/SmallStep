@@ -45,6 +45,10 @@ struct HomeView: View {
                     .contentShape(Rectangle())
                     .onLongPressGesture(minimumDuration: 1.2) { showDeveloper = true }   // hidden developer screen
 
+                if let day = model.studyDay {
+                    Text("Study day \(day) of \(StudyEnrollment.days)").ssSecondaryText()
+                }
+
                 if let notice = navigator.notice {
                     Text(notice).ssBodyText().softCard(tint: .ssBlueSoft).transition(.opacity)
                 }
@@ -60,6 +64,22 @@ struct HomeView: View {
                     .buttonStyle(.plain)
                     .accessibilityElement(children: .combine)
                     .accessibilityHint("Double tap to log how it went")
+
+                    if model.openCount > 1 {
+                        // A quiet line, not a notification: older picks are in History, one tap each.
+                        Button { navigator.path.append(.history) } label: {
+                            Text("\(model.openCount - 1) more to log in History")
+                                .ssSecondaryText()
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .buttonStyle(.plain)
+                        .frame(minHeight: 44)
+                        .accessibilityHint("Opens History, where you can mark them done or skipped")
+                    }
+                }
+
+                if let missed = model.missedNudge {
+                    MissedNudgeCard(opportunity: missed) { reason in await model.answerMissed(missed, reason: reason) }
                 }
 
                 if let weekly = model.weekly { WeeklyCard(lines: weekly) }
@@ -128,6 +148,33 @@ struct HomeView: View {
         case .skip: .reminderSkip
         }
         navigator.path = [.outcome(.init(outcomeId: tap.outcomeId, card: card, start: start))]
+    }
+}
+
+/// Study only: one optional question about a nudge that went unanswered. One tap, or put it away.
+struct MissedNudgeCard: View {
+    let opportunity: StudyOpportunity
+    let answer: (String) async -> Void
+    @State private var busy = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Missed the nudge at \(opportunity.start.formatted(date: .omitted, time: .shortened))?").ssHeadingText()
+            Text("Optional. It helps us time them better.").ssSecondaryText()
+            FlowLayout {
+                ForEach(StudyRules.missedReasons, id: \.0) { reason in
+                    Chip(title: reason.1, selected: false) { send(reason.0) }
+                }
+            }
+            Button("Not now") { send("no_answer") }.buttonStyle(QuietButtonStyle())
+        }
+        .disabled(busy)
+        .softCard(tint: .ssBlueSoft)
+    }
+
+    private func send(_ reason: String) {
+        busy = true
+        Task { await answer(reason) }
     }
 }
 

@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// Opened from a free-time nudge. The gap is the rest of that window, so the student only picks energy.
+/// Opened from a free-time nudge (a usual free time, or a study gap). The gap is the rest of that free time,
+/// so the student only picks energy.
 struct WindowGapView: View {
     @Environment(AppModel.self) private var model
     @Environment(Navigator.self) private var navigator
@@ -66,7 +67,8 @@ struct WindowGapView: View {
         defer { busy = false }
         do {
             let request = try await model.requestSuggestions(start: gap.start, minutes: gap.minutes, energy: energy,
-                                                             origin: .windowReminder, windowID: tap.windowId)
+                                                             origin: tap.opportunityId == nil ? .windowReminder : .studyReminder,
+                                                             windowID: tap.windowId, opportunityID: tap.opportunityId)
             navigator.path.append(.suggestions(request.set, minutes: gap.minutes, gapID: request.gapID, start: gap.start))
         } catch BackendError.setupIncomplete {
             await model.refresh()

@@ -20,10 +20,32 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
                                 withCompletionHandler completionHandler: @escaping () -> Void) {
         let info = response.notification.request.content.userInfo
+        let dismissed = response.actionIdentifier == UNNotificationDismissActionIdentifier
+
+        // Study nudge: an eligible gap starting.
+        if let raw = info["opportunityId"] as? String, let opportunityId = UUID(uuidString: raw),
+           let start = info["start"] as? Double, let minutes = info["minutes"] as? Int {
+            let windowId = (info["windowId"] as? String).flatMap(UUID.init(uuidString:))
+            Task { @MainActor in
+                let scheduler = NotificationScheduler.shared
+                if dismissed {
+                    scheduler.logOpportunity(opportunityId, "dismissed")
+                } else if response.actionIdentifier == UNNotificationDefaultActionIdentifier {
+                    scheduler.markOpened(opportunityId)
+                    ReminderRouter.shared.windowTap = WindowTap(windowId: windowId, start: Date(timeIntervalSince1970: start),
+                                                                minutes: minutes, opportunityId: opportunityId)
+                }
+                completionHandler()
+            }
+            return
+        }
+
         if let raw = info["windowId"] as? String, let windowId = UUID(uuidString: raw),
            let start = info["start"] as? Double, let minutes = info["minutes"] as? Int {
             Task { @MainActor in
-                if response.actionIdentifier == UNNotificationDefaultActionIdentifier {
+                if dismissed {
+                    NotificationScheduler.shared.logWindow(windowId, "dismissed")
+                } else if response.actionIdentifier == UNNotificationDefaultActionIdentifier {
                     NotificationScheduler.shared.logWindow(windowId, "opened")
                     ReminderRouter.shared.windowTap = WindowTap(windowId: windowId, start: Date(timeIntervalSince1970: start), minutes: minutes)
                 }
@@ -45,6 +67,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
             case NotificationScheduler.ActionID.skip:
                 scheduler.log(outcomeId, "skip")
                 ReminderRouter.shared.tap = ReminderTap(outcomeId: outcomeId, action: .skip)
+            case UNNotificationDismissActionIdentifier:
+                scheduler.log(outcomeId, "dismissed")
             case UNNotificationDefaultActionIdentifier:
                 scheduler.log(outcomeId, "opened")
                 ReminderRouter.shared.tap = ReminderTap(outcomeId: outcomeId, action: .open)

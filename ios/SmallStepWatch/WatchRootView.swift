@@ -6,6 +6,16 @@ struct WatchRootView: View {
     @ObservedObject var model: WatchModel
     @State private var showSkip = false
 
+    /// Shown once on this Watch.
+    private var consent: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Before you start").font(.headline)
+            Text("SmallStep saves the ideas you pick and whether you did them, through your iPhone.")
+                .font(.caption)
+            Button("I agree") { model.acceptConsent() }
+        }
+    }
+
     var body: some View {
         NavigationView {
             ScrollView {
@@ -20,7 +30,9 @@ struct WatchRootView: View {
                             .foregroundColor(.secondary)
                     }
 
-                    if !model.snapshot.signedIn && model.snapshot.pending == nil {
+                    if !model.consented {
+                        consent
+                    } else if !model.snapshot.signedIn && model.snapshot.pending == nil {
                         Text("SmallStep").font(.headline)
                         Text("Sign in on iPhone to use the Watch.")
                             .font(.caption)
@@ -33,7 +45,7 @@ struct WatchRootView: View {
                         findBreak
                     }
 
-                    if let next = model.snapshot.nextWindow {
+                    if model.consented, let next = model.snapshot.nextWindow {
                         VStack(alignment: .leading, spacing: 4) {
                             Text("Next free time").font(.caption2).foregroundColor(.secondary)
                             Text(next).font(.caption)
@@ -43,7 +55,7 @@ struct WatchRootView: View {
                         }
                     }
 
-                    if !model.snapshot.weekly.isEmpty {
+                    if model.consented && !model.snapshot.weekly.isEmpty {
                         VStack(alignment: .leading, spacing: 6) {
                             Text("This week").font(.caption2).foregroundColor(.secondary)
                             ForEach(model.snapshot.weekly.prefix(4)) { line in
@@ -56,8 +68,10 @@ struct WatchRootView: View {
                         }
                     }
 
-                    Button("Refresh") { model.refresh() }
-                        .disabled(model.busy)
+                    if model.consented {
+                        Button("Refresh") { model.refresh() }
+                            .disabled(model.busy)
+                    }
                 }
                 .padding(.horizontal, 4)
             }

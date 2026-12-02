@@ -31,7 +31,6 @@ struct PreviewGallery: View {
     var body: some View {
         Group {
             switch name {
-            case "consent": ConsentView()
             case "login": LoginView()
             case "activities": ActivitiesSetupView()
             case "editor":

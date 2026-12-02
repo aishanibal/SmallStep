@@ -222,6 +222,49 @@ final class Backend {
         return finished
     }
 
+    // MARK: Study
+
+    /// The participant's study enrollment, or nil when they aren't in the study.
+    func loadEnrollment(_ participant: UUID) async throws -> StudyEnrollment? {
+        let rows: [StudyEnrollment] = try await client.from("study_enrollments")
+            .select("label, start_date, day_plan, ended_at").eq("participant_id", value: participant).execute().value
+        return rows.first
+    }
+
+    /// Sends eligible gaps that have started and returns the ids that no longer need sending (same rules as
+    /// `uploadReminderEvents`). A gap already on the server is ignored.
+    func uploadOpportunities(_ rows: [StudyOpportunityInsert]) async -> Set<UUID> {
+        func send(_ batch: [StudyOpportunityInsert]) async throws {
+            try await client.from("study_opportunities")
+                .upsert(batch, onConflict: "id", returning: .minimal, ignoreDuplicates: true).execute()
+        }
+        guard !rows.isEmpty else { return [] }
+        if (try? await send(rows)) != nil { return Set(rows.map(\.id)) }
+        var finished: Set<UUID> = []
+        for row in rows {
+            do { try await send([row]); finished.insert(row.id) }
+            catch is PostgrestError { finished.insert(row.id) }
+            catch { break }
+        }
+        return finished
+    }
+
+    /// Developer screen: takes this account out of the study (recorded as ended by the app).
+    func leaveStudy() async throws {
+        try await client.rpc("study_leave").execute()
+    }
+
+    /// How many chosen activities still need Done or Skip. Counts only; nothing else is read.
+    func openOutcomeCount(_ participant: UUID) async throws -> Int {
+        let response = try await client.from("outcomes")
+            .select("id", head: true, count: .exact)
+            .eq("participant_id", value: participant)
+            .not("chosen_suggestion_id", operator: .is, value: "null")
+            .is("completed", value: nil)
+            .execute()
+        return response.count ?? 0
+    }
+
     /// The most recent chosen-but-unresolved outcome, if any.
     func pendingOutcome(_ participant: UUID) async throws -> PendingOutcome? {
         let rows: [OutcomeRow] = try await client.from("outcomes")
@@ -240,12 +283,12 @@ final class Backend {
             .select("id, chosen_suggestion_id, completed, skip_reason, fit_rating, none_reason, ts")
             .eq("participant_id", value: participant).order("ts", ascending: false).limit(100).execute().value
         let chosen = Array(Set(rows.compactMap(\.chosenSuggestionId)))
-        var titles: [UUID: String] = [:]
+        var cards: [UUID: SuggestionCard] = [:]
         if !chosen.isEmpty {
-            let cards: [SuggestionCard] = try await client.from("suggestions")
+            let fetched: [SuggestionCard] = try await client.from("suggestions")
                 .select("id, title, description, duration_min, position").in("id", values: chosen).execute().value
-            for card in cards { titles[card.id] = card.title }
+            for card in fetched { cards[card.id] = card }
         }
-        return rows.map { HistoryEntry(row: $0, cardTitle: $0.chosenSuggestionId.flatMap { titles[$0] }) }
+        return rows.map { HistoryEntry(row: $0, card: $0.chosenSuggestionId.flatMap { cards[$0] }) }
     }
 }
