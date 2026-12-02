@@ -141,6 +141,32 @@ final class StudyTests: XCTestCase {
         XCTAssertTrue(StudyRules.sendsLoggingReminder(nil, at: ny("12:00", day: 18), timeZone: zone), "not in the study")
     }
 
+    @MainActor
+    func testWatchOnlyReceivesScheduledStudyNudges() {
+        let scheduledOn = StudyOpportunity(
+            id: UUID(), start: ny("10:00", day: 17), minutes: 20, usableMin: 15,
+            source: "calendar", windowId: nil, studyDay: 2, condition: .on,
+            nudge: "scheduled", nudgeDetail: nil
+        )
+        let withheldOff = StudyOpportunity(
+            id: UUID(), start: ny("11:00", day: 18), minutes: 20, usableMin: 15,
+            source: "calendar", windowId: nil, studyDay: 3, condition: .off,
+            nudge: "withheld", nudgeDetail: nil
+        )
+        let suppressed = StudyOpportunity(
+            id: UUID(), start: ny("12:00", day: 19), minutes: 20, usableMin: 15,
+            source: "calendar", windowId: nil, studyDay: 4, condition: .on,
+            nudge: "suppressed", nudgeDetail: "no_permission"
+        )
+
+        let nudges = WatchPhoneBridge.studyNudges(
+            [withheldOff, suppressed, scheduledOn],
+            now: ny("09:00", day: 17)
+        )
+
+        XCTAssertEqual(nudges.map(\.windowId), [scheduledOn.id])
+    }
+
     // MARK: Requests and missed nudges
 
     private func opportunity(_ start: Date, nudge: String = "scheduled") -> StudyOpportunity {

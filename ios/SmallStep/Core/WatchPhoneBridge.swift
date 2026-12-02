@@ -40,6 +40,7 @@ final class WatchPhoneBridge: NSObject, WCSessionDelegate {
     }
 
     static func snapshot(from model: AppModel) -> WatchSnapshot {
+        let now = Date()
         let settings = model.reminderSettings
         let plan = model.pending.flatMap { NotificationScheduler.shared.plan(for: $0.outcomeId) }
         let pending = model.pending.map {
@@ -54,28 +55,57 @@ final class WatchPhoneBridge: NSObject, WCSessionDelegate {
         let weekly = (model.weekly ?? []).map {
             WatchProgressLine(id: $0.id, title: $0.title, summary: $0.summary)
         }
-        let occurrences = ReminderRules.occurrences(model.windows, settings: settings, now: Date())
-        let names = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
-        let nudges = occurrences.prefix(8).map { occ -> WatchWindowNudge in
-            let day = names[max(0, min(6, occ.start.weekdayISO - 1))]
-            let time = occ.start.formatted(date: .omitted, time: .shortened)
-            return WatchWindowNudge(
-                windowId: occ.windowId, start: occ.start, minutes: occ.minutes,
-                label: "\(day) \(time) · \(occ.minutes) min"
-            )
-        }
+        let nudges = model.inStudy
+            ? studyNudges(NotificationScheduler.shared.studyOpportunities, now: now)
+            : regularNudges(model.windows, settings: settings, now: now)
         let signedIn: Bool = switch model.stage {
         case .signedOut, .starting, .consent, .configMissing: false
         default: true
         }
         return WatchSnapshot(
             signedIn: signedIn,
-            remindersEnabled: settings.enabled && !settings.isPaused(at: Date()),
+            // Study scheduling replaces the participant's normal reminder setting. Only opportunities
+            // marked "scheduled" below reach the Watch; reminder-out days are withheld.
+            remindersEnabled: model.inStudy || (settings.enabled && !settings.isPaused(at: now)),
             pending: pending,
             windowNudges: Array(nudges),
             weekly: weekly,
             nextWindow: nudges.first?.label
         )
+    }
+
+    static func studyNudges(_ opportunities: [StudyOpportunity], now: Date) -> [WatchWindowNudge] {
+        opportunities
+            .filter { $0.start > now && $0.nudge == "scheduled" }
+            .sorted { $0.start < $1.start }
+            .prefix(8)
+            .map {
+                WatchWindowNudge(
+                    windowId: $0.id,
+                    start: $0.start,
+                    minutes: $0.minutes,
+                    label: nudgeLabel(start: $0.start, minutes: $0.minutes)
+                )
+            }
+    }
+
+    private static func regularNudges(_ windows: [ReminderWindow], settings: ReminderSettings,
+                                     now: Date) -> [WatchWindowNudge] {
+        ReminderRules.occurrences(windows, settings: settings, now: now).prefix(8).map {
+            WatchWindowNudge(
+                windowId: $0.windowId,
+                start: $0.start,
+                minutes: $0.minutes,
+                label: nudgeLabel(start: $0.start, minutes: $0.minutes)
+            )
+        }
+    }
+
+    private static func nudgeLabel(start: Date, minutes: Int) -> String {
+        let names = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+        let day = names[max(0, min(6, start.weekdayISO - 1))]
+        let time = start.formatted(date: .omitted, time: .shortened)
+        return "\(day) \(time) · \(minutes) min"
     }
 
     // MARK: Incoming from Watch
