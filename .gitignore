@@ -15,3 +15,6 @@ ios/Config.local.xcconfig
 
 # study data, analysis scripts and results (kept local)
 analysis/
+
+# internal notes and SQL queries (kept local)
+docs/

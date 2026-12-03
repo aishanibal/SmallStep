@@ -15,6 +15,13 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
     @Published var skipForNotification: UUID?
     /// Suggestions from the phone for a break the student asked about on the wrist.
     @Published private(set) var offer: WatchOffer?
+    /// "I agree" was tapped on this Watch. Nothing is sent to the phone before that.
+    @Published private(set) var consented = UserDefaults.standard.bool(forKey: "consentAccepted")
+
+    func acceptConsent() {
+        UserDefaults.standard.set(true, forKey: "consentAccepted")
+        consented = true
+    }
 
     private var session: WCSession? {
         WCSession.isSupported() ? WCSession.default : nil

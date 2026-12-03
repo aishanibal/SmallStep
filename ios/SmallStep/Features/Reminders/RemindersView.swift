@@ -39,19 +39,23 @@ struct RemindersView: View {
                 .softCard(tint: .ssTaupeSoft)
             }
 
-            VStack(alignment: .leading, spacing: 12) {
-                Toggle(isOn: $enabled) { Text("Send reminders").ssBodyText() }
-                    .tint(Color.ssSage).frame(minHeight: 44)
-                if enabled {
-                    Divider().overlay(Color.ssHairline)
-                    Stepper(value: $dailyCap, in: Self.capRange) {
-                        Text("At most \(dailyCap) a day").ssBodyText()
+            if model.inStudy {
+                studyCard
+            } else {
+                VStack(alignment: .leading, spacing: 12) {
+                    Toggle(isOn: $enabled) { Text("Send reminders").ssBodyText() }
+                        .tint(Color.ssSage).frame(minHeight: 44)
+                    if enabled {
+                        Divider().overlay(Color.ssHairline)
+                        Stepper(value: $dailyCap, in: Self.capRange) {
+                            Text("At most \(dailyCap) a day").ssBodyText()
+                        }
+                        .frame(minHeight: 44)
                     }
-                    .frame(minHeight: 44)
                 }
+                .softCard()
+                .gentle(value: enabled)
             }
-            .softCard()
-            .gentle(value: enabled)
 
             windowsCard
 
@@ -64,21 +68,23 @@ struct RemindersView: View {
             }
             .softCard()
 
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Pause").ssHeadingText()
-                if let pausedUntil, pausedUntil > Date() {
-                    Text("Paused until \(pausedUntil.formatted(date: .abbreviated, time: .shortened)).").ssBodyText()
-                    Button("Resume reminders") { Task { await save(pausedUntil: nil) } }
-                        .buttonStyle(QuietButtonStyle()).disabled(busy)
-                } else {
-                    Text("Take a break without turning reminders off.").ssSecondaryText()
-                    Button("Pause for a day") { Task { await save(pausedUntil: Date().addingTimeInterval(86_400)) } }
-                        .buttonStyle(QuietButtonStyle()).disabled(busy)
-                    Button("Pause for a week") { Task { await save(pausedUntil: Date().addingTimeInterval(7 * 86_400)) } }
-                        .buttonStyle(QuietButtonStyle()).disabled(busy)
+            if !model.inStudy {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Pause").ssHeadingText()
+                    if let pausedUntil, pausedUntil > Date() {
+                        Text("Paused until \(pausedUntil.formatted(date: .abbreviated, time: .shortened)).").ssBodyText()
+                        Button("Resume reminders") { Task { await save(pausedUntil: nil) } }
+                            .buttonStyle(QuietButtonStyle()).disabled(busy)
+                    } else {
+                        Text("Take a break without turning reminders off.").ssSecondaryText()
+                        Button("Pause for a day") { Task { await save(pausedUntil: Date().addingTimeInterval(86_400)) } }
+                            .buttonStyle(QuietButtonStyle()).disabled(busy)
+                        Button("Pause for a week") { Task { await save(pausedUntil: Date().addingTimeInterval(7 * 86_400)) } }
+                            .buttonStyle(QuietButtonStyle()).disabled(busy)
+                    }
                 }
+                .softCard()
             }
-            .softCard()
 
             if let message { Text(message).ssBodyText().softCard(tint: .ssTaupeSoft) }
 
@@ -94,6 +100,20 @@ struct RemindersView: View {
         .onChange(of: scenePhase) {
             if scenePhase == .active { Task { permission = await NotificationScheduler.shared.authorization() } }
         }
+    }
+
+    /// Shown instead of the on/off switch, daily limit and pause while the study runs.
+    private var studyCard: some View {
+        let zone = model.profile?.timezone.flatMap(TimeZone.init(identifier:)) ?? .current
+        let until = model.study?.lastDay(timeZone: zone)?.formatted(.dateTime.weekday(.wide).month().day())
+        return VStack(alignment: .leading, spacing: 8) {
+            Text("You're in the SmallStep study").ssHeadingText()
+            Text("Until \(until ?? "the study ends"), reminders follow the study schedule: some days you'll get them and some days you won't, so on/off, the daily limit and pause are set for you. Quiet hours and your usual free times still apply.")
+                .ssBodyText()
+            Text("On days without reminders, log what you chose from Home. To stop taking part, tell the study team.")
+                .ssSecondaryText()
+        }
+        .softCard(tint: .ssBlueSoft)
     }
 
     private var windowsCard: some View {
@@ -141,7 +161,7 @@ struct RemindersView: View {
     }
 
     private func load() {
-        let s = model.reminderSettings
+        let s = model.savedReminderSettings     // the student's own settings, even during the study
         enabled = s.enabled
         dailyCap = min(max(s.dailyCap, Self.capRange.lowerBound), Self.capRange.upperBound)
         quietStart = Rhythm.date(minutes: s.quietStart)

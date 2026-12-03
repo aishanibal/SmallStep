@@ -8,11 +8,14 @@ struct DeveloperView: View {
     @State private var info: DevInfo?
     @State private var message: String?
     @State private var loading = false
+    @State private var confirmLeave = false
 
     var body: some View {
         NavigationStack {
             ScreenScroll {
                 Text("For the study team. Participants don't need this.").ssSecondaryText()
+
+                studySection
 
                 if loading && info == nil { ProgressView().tint(Color.ssSage) }
                 if let message { Text(message).ssBodyText().softCard(tint: .ssTaupeSoft) }
@@ -42,7 +45,40 @@ struct DeveloperView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Close") { dismiss() } } }
             .task { await load() }
+            .confirmationDialog("End study mode for this account?", isPresented: $confirmLeave, titleVisibility: .visible) {
+                Button("End study mode", role: .destructive) { Task { await leave() } }
+            } message: {
+                Text("Reminders go back to this person's own settings. The study team can re-enroll them with study_enroll.")
+            }
         }
+    }
+
+    @ViewBuilder private var studySection: some View {
+        let zone = model.profile?.timezone.flatMap(TimeZone.init(identifier:)) ?? .current
+        if let study = model.study {
+            let today = study.condition(at: Date(), timeZone: zone)
+            let plan = study.dayPlan.enumerated().map { "\($0.offset + 1) \($0.element)" }.joined(separator: " · ")
+            let gaps = NotificationScheduler.shared.studyOpportunities.sorted { $0.start < $1.start }
+            let lines = gaps.suffix(8).map { o in
+                "\(o.start.formatted(.dateTime.weekday(.abbreviated).hour().minute())) · \(o.minutes) min · \(o.source) · day \(o.studyDay) \(o.condition.rawValue) · \(o.nudge)"
+                    + (o.uploaded ? " · sent" : "")
+            }
+            block("Study",
+                  "\(study.label), day 1 = \(study.startDate)\n" +
+                  "Today: " + (today.map { "day \(study.dayNumber(at: Date(), timeZone: zone) ?? 0), \($0.rawValue)" } ?? "not in the study") +
+                  (study.endedAt.map { "\nEnded \($0.formatted(date: .abbreviated, time: .shortened))" } ?? "") +
+                  "\nPlan: \(plan)\n\nEligible gaps on this phone (latest 8):\n" +
+                  (lines.isEmpty ? "None yet. Add a calendar or usual free times." : lines.joined(separator: "\n")))
+            if study.endedAt == nil {
+                Button("End study mode for this account") { confirmLeave = true }.buttonStyle(QuietButtonStyle())
+            }
+        } else {
+            block("Study", "Not enrolled. Normal mode.\nEnroll in the SQL editor: select study_enroll('<email>', 'P01');")
+        }
+    }
+
+    private func leave() async {
+        do { try await model.leaveStudy() } catch { message = "Couldn't end study mode: \(error.localizedDescription)" }
     }
 
     private func block(_ title: String, _ text: String) -> some View {

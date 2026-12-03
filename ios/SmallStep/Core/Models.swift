@@ -123,7 +123,9 @@ struct ActivityWrite: Encodable {
     }
 }
 
-enum GapOrigin: String, Encodable { case manual, calendar, windowReminder = "window_reminder" }
+enum GapOrigin: String, Encodable {
+    case manual, calendar, windowReminder = "window_reminder", studyReminder = "study_reminder"
+}
 
 struct GapInsert: Encodable {
     var startTime: Date
@@ -131,7 +133,11 @@ struct GapInsert: Encodable {
     var energy: Int?
     var origin: GapOrigin = .manual
     var windowId: UUID?
-    enum CodingKeys: String, CodingKey { case startTime = "start_time", minutes, energy, origin, windowId = "window_id" }
+    /// The study's eligible gap this request falls in, if any.
+    var opportunityId: UUID?
+    enum CodingKeys: String, CodingKey {
+        case startTime = "start_time", minutes, energy, origin, windowId = "window_id", opportunityId = "opportunity_id"
+    }
 }
 
 /// A usual free time the student entered, e.g. Mondays at 14:00 for 45 minutes. Weekday is ISO (1 = Monday).
@@ -191,19 +197,38 @@ struct OutcomeUpdate: Encodable {
     var fitRating: Int?
     /// "app" or "reminder": where Done/Skip was recorded.
     var via: String?
-    enum CodingKeys: String, CodingKey { case completed, via, skipReason = "skip_reason", fitRating = "fit_rating" }
+    /// When Start was tapped.
+    var startedAt: Date?
+    enum CodingKeys: String, CodingKey {
+        case completed, via, skipReason = "skip_reason", fitRating = "fit_rating", startedAt = "started_at"
+    }
 }
 
 /// One line in reminder_events. The id is made on the phone so a resend after a failed upload is ignored.
-/// About exactly one thing: an outcome reminder or a free-time window.
+/// About exactly one thing: an outcome reminder, a free-time window, or a study nudge (eligible gap).
 struct ReminderEventInsert: Codable, Equatable {
     var id = UUID()
     var outcomeId: UUID?
     var windowId: UUID?
+    var opportunityId: UUID?
     var kind: String
     var detail: String?
     var at = Date()
-    enum CodingKeys: String, CodingKey { case id, kind, detail, at, outcomeId = "outcome_id", windowId = "window_id" }
+    enum CodingKeys: String, CodingKey {
+        case id, kind, detail, at, outcomeId = "outcome_id", windowId = "window_id", opportunityId = "opportunity_id"
+    }
+
+    /// Every key, nulls included, so a batch mixing outcome, window and study events has the same columns.
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(outcomeId, forKey: .outcomeId)
+        try c.encode(windowId, forKey: .windowId)
+        try c.encode(opportunityId, forKey: .opportunityId)
+        try c.encode(kind, forKey: .kind)
+        try c.encode(detail, forKey: .detail)
+        try c.encode(at, forKey: .at)
+    }
 }
 
 /// An outcome that was chosen but not yet marked done or skipped.
@@ -235,7 +260,14 @@ struct HistoryEntry: Identifiable, Hashable {
     let status: String
     let detail: String?
 
-    init(row: HistoryOutcome, cardTitle: String?) {
+    /// Set while the activity is chosen but not yet marked Done or Skip, so History can open it for logging.
+    let openCard: SuggestionCard?
+
+    var isOpen: Bool { openCard != nil }
+
+    init(row: HistoryOutcome, card: SuggestionCard?) {
+        let cardTitle = card?.title
+        openCard = (row.chosenSuggestionId != nil && row.completed == nil) ? card : nil
         id = row.id
         at = row.ts
         if row.noneReason == "wanted_another" {

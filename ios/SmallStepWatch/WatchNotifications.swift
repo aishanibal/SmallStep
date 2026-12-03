@@ -53,8 +53,9 @@ final class WatchNotifications: NSObject, UNUserNotificationCenterDelegate {
         guard snapshot.remindersEnabled, snapshot.signedIn else { return }
         guard await requestPermission() else { return }
 
-        if let pending = snapshot.pending {
-            let fire = pending.fireDate ?? Date().addingTimeInterval(2)
+        // The phone omits fireDate when study rules suppress logging reminders
+        // (for example, on a reminder-out day). Never invent a Watch reminder.
+        if let pending = snapshot.pending, let fire = pending.fireDate {
             if fire > Date().addingTimeInterval(-60) {
                 try? await center.add(outcomeRequest(pending, at: max(fire, Date().addingTimeInterval(1))))
             }

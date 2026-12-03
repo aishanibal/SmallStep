@@ -32,7 +32,11 @@ struct OutcomeView: View {
             case .start:
                 Text("Your choice").font(.ssTitle).foregroundStyle(Color.ssText).accessibilityAddTraits(.isHeader)
                 summary
-                Button("Start") { step = .doing }.buttonStyle(PrimaryButtonStyle())
+                Button("Start") {
+                    step = .doing
+                    Task { await model.markStarted(context.outcomeId) }
+                }
+                .buttonStyle(PrimaryButtonStyle())
                 Button("Not now") { navigator.goHome() }.buttonStyle(QuietButtonStyle())
 
             case .doing:
